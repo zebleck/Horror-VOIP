@@ -8,13 +8,23 @@ public class PlayerAnimationController : NetworkBehaviour
     public bool smoothTransitions = true;
     public float transitionSpeed = 5f;
 
+    [Header("Visibility Settings")]
+    public bool hideModelForOwner = true;
+
     private Animator animator;
     public NetworkFPSControllerAdvanced fpsController;
+
+    private NetworkVariable<bool> networkIsMoving = new NetworkVariable<bool>();
+    private NetworkVariable<bool> networkIsRunning = new NetworkVariable<bool>();
+    private NetworkVariable<bool> networkIsCrouching = new NetworkVariable<bool>();
+    private NetworkVariable<bool> networkIsGrounded = new NetworkVariable<bool>();
+    private NetworkVariable<float> networkSpeed = new NetworkVariable<float>();
 
     private bool wasMoving;
     private bool wasRunning;
     private bool wasCrouching;
     private bool wasGrounded;
+    private float wasSpeed;
 
     private static readonly int IsMovingHash = Animator.StringToHash("IsMoving");
     private static readonly int IsRunningHash = Animator.StringToHash("IsRunning");
@@ -42,6 +52,11 @@ public class PlayerAnimationController : NetworkBehaviour
             fpsController.OnCrouchStart += HandleCrouchStart;
             fpsController.OnCrouchEnd += HandleCrouchEnd;
         }
+
+        if (hideModelForOwner && IsOwner)
+        {
+            SetModelVisibility(false);
+        }
     }
 
     public override void OnNetworkDespawn()
@@ -59,18 +74,80 @@ public class PlayerAnimationController : NetworkBehaviour
 
     void Update()
     {
-        if (animator == null || fpsController == null) return;
+        if (animator == null) return;
 
-        UpdateMovementAnimations();
-        UpdateStateAnimations();
+        if (IsOwner && fpsController != null)
+        {
+            UpdateOwnerAnimations();
+        }
+        else
+        {
+            UpdateRemoteAnimations();
+        }
     }
 
-    void UpdateMovementAnimations()
+    void UpdateOwnerAnimations()
     {
         bool isMoving = fpsController.IsMoving();
         bool isRunning = fpsController.IsRunning();
         bool isCrouching = fpsController.IsCrouching();
         bool isGrounded = fpsController.IsGrounded();
+        float currentSpeed = GetCurrentSpeed();
+
+        if (isMoving != wasMoving)
+        {
+            animator.SetBool(IsMovingHash, isMoving);
+            UpdateAnimationStateServerRpc(isMoving, isRunning, isCrouching, isGrounded, currentSpeed);
+            wasMoving = isMoving;
+        }
+
+        if (isRunning != wasRunning)
+        {
+            animator.SetBool(IsRunningHash, isRunning);
+            UpdateAnimationStateServerRpc(isMoving, isRunning, isCrouching, isGrounded, currentSpeed);
+            wasRunning = isRunning;
+        }
+
+        if (isCrouching != wasCrouching)
+        {
+            animator.SetBool(IsCrouchingHash, isCrouching);
+            UpdateAnimationStateServerRpc(isMoving, isRunning, isCrouching, isGrounded, currentSpeed);
+            wasCrouching = isCrouching;
+        }
+
+        if (isGrounded != wasGrounded)
+        {
+            animator.SetBool(IsGroundedHash, isGrounded);
+            UpdateAnimationStateServerRpc(isMoving, isRunning, isCrouching, isGrounded, currentSpeed);
+            wasGrounded = isGrounded;
+        }
+
+        if (Mathf.Abs(currentSpeed - wasSpeed) > 0.1f)
+        {
+            UpdateAnimationStateServerRpc(isMoving, isRunning, isCrouching, isGrounded, currentSpeed);
+            wasSpeed = currentSpeed;
+        }
+
+        float targetSpeed = currentSpeed;
+        if (smoothTransitions)
+        {
+            float animSpeed = animator.GetFloat(SpeedHash);
+            float newSpeed = Mathf.Lerp(animSpeed, targetSpeed, Time.deltaTime * transitionSpeed);
+            animator.SetFloat(SpeedHash, newSpeed);
+        }
+        else
+        {
+            animator.SetFloat(SpeedHash, targetSpeed);
+        }
+    }
+
+    void UpdateRemoteAnimations()
+    {
+        bool isMoving = networkIsMoving.Value;
+        bool isRunning = networkIsRunning.Value;
+        bool isCrouching = networkIsCrouching.Value;
+        bool isGrounded = networkIsGrounded.Value;
+        float currentSpeed = networkSpeed.Value;
 
         if (isMoving != wasMoving)
         {
@@ -96,23 +173,18 @@ public class PlayerAnimationController : NetworkBehaviour
             wasGrounded = isGrounded;
         }
 
-        float targetSpeed = GetCurrentSpeed();
         if (smoothTransitions)
         {
-            float currentSpeed = animator.GetFloat(SpeedHash);
-            float newSpeed = Mathf.Lerp(currentSpeed, targetSpeed, Time.deltaTime * transitionSpeed);
+            float animSpeed = animator.GetFloat(SpeedHash);
+            float newSpeed = Mathf.Lerp(animSpeed, currentSpeed, Time.deltaTime * transitionSpeed);
             animator.SetFloat(SpeedHash, newSpeed);
         }
         else
         {
-            animator.SetFloat(SpeedHash, targetSpeed);
+            animator.SetFloat(SpeedHash, currentSpeed);
         }
     }
 
-    void UpdateStateAnimations()
-    {
-
-    }
 
     float GetCurrentSpeed()
     {
@@ -128,6 +200,10 @@ public class PlayerAnimationController : NetworkBehaviour
         if (animator != null)
         {
             animator.SetTrigger(JumpTriggerHash);
+            if (IsOwner)
+            {
+                TriggerAnimationServerRpc("Jump");
+            }
         }
     }
 
@@ -136,6 +212,10 @@ public class PlayerAnimationController : NetworkBehaviour
         if (animator != null)
         {
             animator.SetTrigger(LandTriggerHash);
+            if (IsOwner)
+            {
+                TriggerAnimationServerRpc("Land");
+            }
         }
     }
 
@@ -144,6 +224,10 @@ public class PlayerAnimationController : NetworkBehaviour
         if (animator != null)
         {
             animator.SetTrigger(CrouchStartHash);
+            if (IsOwner)
+            {
+                TriggerAnimationServerRpc("CrouchStart");
+            }
         }
     }
 
@@ -152,6 +236,60 @@ public class PlayerAnimationController : NetworkBehaviour
         if (animator != null)
         {
             animator.SetTrigger(CrouchEndHash);
+            if (IsOwner)
+            {
+                TriggerAnimationServerRpc("CrouchEnd");
+            }
+        }
+    }
+
+    [ServerRpc]
+    void UpdateAnimationStateServerRpc(bool isMoving, bool isRunning, bool isCrouching, bool isGrounded, float speed)
+    {
+        networkIsMoving.Value = isMoving;
+        networkIsRunning.Value = isRunning;
+        networkIsCrouching.Value = isCrouching;
+        networkIsGrounded.Value = isGrounded;
+        networkSpeed.Value = speed;
+    }
+
+    [ServerRpc]
+    void TriggerAnimationServerRpc(string triggerName)
+    {
+        TriggerAnimationClientRpc(triggerName);
+    }
+
+    [ClientRpc]
+    void TriggerAnimationClientRpc(string triggerName)
+    {
+        if (!IsOwner && animator != null)
+        {
+            int triggerHash = Animator.StringToHash(triggerName);
+            animator.SetTrigger(triggerHash);
+        }
+    }
+
+    void SetModelVisibility(bool visible)
+    {
+        Renderer[] renderers = GetComponentsInChildren<Renderer>();
+        foreach (Renderer renderer in renderers)
+        {
+            renderer.enabled = visible;
+        }
+
+        SkinnedMeshRenderer[] skinnedRenderers = GetComponentsInChildren<SkinnedMeshRenderer>();
+        foreach (SkinnedMeshRenderer renderer in skinnedRenderers)
+        {
+            renderer.enabled = visible;
+        }
+    }
+
+    public void ToggleModelVisibility()
+    {
+        if (IsOwner)
+        {
+            bool currentlyVisible = GetComponentInChildren<Renderer>()?.enabled ?? true;
+            SetModelVisibility(!currentlyVisible);
         }
     }
 
