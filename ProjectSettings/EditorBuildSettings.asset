@@ -8,8 +8,11 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Scene1.unity
     guid: 837829835e251714385e9a25665add6f
+  - enabled: 1
+    path: Assets/Scenes/SceneMP.unity
+    guid: 91470ec7b1ef5f84091003c574fc81c8
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
