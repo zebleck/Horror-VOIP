@@ -56,13 +56,12 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
     private float nextStepTime = 0f;
     private float lastYVelocity = 0f;
     private bool wasGrounded = true;
-    private bool wasCrouching = false;
+    private bool wasMoving = false;
     private Rigidbody parentRigidbody;
     private NetworkObject parentNetworkObject;
 
     // Real-time monitoring buffer
     private float[] realtimeBuffer = new float[512];
-    private int realtimeBufferPosition = 0;
     
     private NetworkVariable<bool> networkIsTransmitting = new NetworkVariable<bool>();
     
@@ -131,8 +130,6 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
         voiceAudioSource.volume = 1f;  // Full volume for testing
         voiceAudioSource.playOnAwake = false;
 
-        Debug.Log($"Voice AudioSource configured - Spatial: {voiceAudioSource.spatialBlend}, MaxDist: {maxVoiceDistance}, MinDist: {minVoiceDistance}");
-
         // Setup local voice monitor for debugging
         if (localVoiceMonitor == null && enableLocalPlayback)
         {
@@ -145,7 +142,6 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
             localVoiceMonitor.playOnAwake = false;
             localVoiceMonitor.loop = false;
             localVoiceMonitor.priority = 128;  // Normal priority
-            Debug.Log("Local voice monitor created and configured");
         }
 
         ConfigureMovementAudioSource(stepAudioSource);
@@ -220,8 +216,6 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
             while (Microphone.GetPosition(microphoneName) <= 0) { }
 
             Debug.Log($"Microphone initialized: {microphoneName}");
-            Debug.Log($"Microphone sample rate: 44100 Hz");
-            Debug.Log($"Microphone clip length: {micClip.length} seconds");
         }
         else
         {
@@ -298,12 +292,7 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
             
             if (isTransmitting)
             {
-                Debug.Log("Starting voice transmission");
                 lastSamplePosition = Microphone.GetPosition(microphoneName);  // Reset position to avoid old audio
-            }
-            else
-            {
-                Debug.Log("Stopping voice transmission");
             }
         }
 
@@ -316,8 +305,37 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
     void HandleFootsteps()
     {
         if (playerController == null) return;
-        
-        if (playerController.IsMoving() && playerController.IsGrounded() && Time.time >= nextStepTime)
+
+        bool isMoving = playerController.IsMoving();
+
+        // Stop footstep audio if not moving
+        if (!isMoving && stepAudioSource != null && stepAudioSource.isPlaying)
+        {
+            stepAudioSource.Stop();
+        }
+
+        // Reset timer when starting to move after being stopped
+        if (isMoving && !wasMoving)
+        {
+            nextStepTime = Time.time;
+        }
+
+        wasMoving = isMoving;
+
+        // Update volume continuously based on current movement state
+        if (isMoving && stepAudioSource != null)
+        {
+            bool isRunning = playerController.IsRunning();
+            bool isCrouching = playerController.IsCrouching();
+
+            float volume = stepVolumeMultiplier;
+            if (isRunning) volume *= 1.2f;
+            if (isCrouching) volume *= 0.6f;
+
+            stepAudioSource.volume = volume;
+        }
+
+        if (isMoving && playerController.IsGrounded() && Time.time >= nextStepTime)
         {
             bool isRunning = playerController.IsRunning();
             bool isCrouching = playerController.IsCrouching();
@@ -345,9 +363,16 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
             {
                 int clipIndex = Random.Range(0, clips.Length);
                 PlayFootstepServerRpc(clipIndex, isRunning, isCrouching);
+
+                // Adjust step interval based on clip length to prevent overlap
+                float clipLength = clips[clipIndex].length;
+                float adjustedInterval = Mathf.Max(stepInterval, clipLength * 0.8f);
+                nextStepTime = Time.time + adjustedInterval;
             }
-            
-            nextStepTime = Time.time + stepInterval;
+            else
+            {
+                nextStepTime = Time.time + stepInterval;
+            }
         }
     }
     
@@ -431,7 +456,7 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
                     Debug.Log($"Playing local monitor: {samplesToRead} samples, isPlaying: {localVoiceMonitor.isPlaying}, volume: {localVoiceMonitor.volume}, mute: {localVoiceMonitor.mute}");
 
                     // Check if there's an AudioListener
-                    if (FindObjectOfType<AudioListener>() == null)
+                    if (FindFirstObjectByType<AudioListener>() == null)
                     {
                         Debug.LogError("No AudioListener found in scene! Audio won't be heard!");
                     }
@@ -444,10 +469,6 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
                 for (int i = 0; i < samplesToRead; i++)
                 {
                     maxLevel = Mathf.Max(maxLevel, Mathf.Abs(samples[i]));
-                }
-                if (maxLevel > 0.01f)
-                {
-                    Debug.Log($"Sending audio: {samplesToRead} samples, peak level: {maxLevel:F3}");
                 }
             }
 
@@ -474,15 +495,12 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
     [ServerRpc]
     void SendAudioDataServerRpc(float[] audioData, int sampleCount)
     {
-        Debug.Log($"[Server] Received audio data: {sampleCount} samples from client {OwnerClientId}");
         BroadcastAudioDataClientRpc(audioData, sampleCount, OwnerClientId);
     }
 
     [ClientRpc]
     void BroadcastAudioDataClientRpc(float[] audioData, int sampleCount, ulong senderId)
     {
-        Debug.Log($"[Client] Received audio data: {sampleCount} samples from sender {senderId}, IsOwner: {IsOwner}, Local ID: {NetworkManager.Singleton.LocalClientId}");
-
         if (!IsOwner && voiceAudioSource != null)
         {
             // Create a properly-sized clip for each audio chunk
@@ -498,15 +516,12 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
             voiceAudioSource.clip = remoteClip;
             voiceAudioSource.Play();
 
-            Debug.Log($"[Client] Playing remote audio: {sampleCount} samples, volume: {voiceAudioSource.volume}, spatial: {voiceAudioSource.spatialBlend}");
-
             // Check audio levels
             float maxLevel = 0f;
             for (int i = 0; i < Mathf.Min(audioData.Length, 100); i++)
             {
                 maxLevel = Mathf.Max(maxLevel, Mathf.Abs(audioData[i]));
             }
-            Debug.Log($"[Client] Remote audio peak level: {maxLevel:F3}");
         }
     }
     
@@ -520,13 +535,15 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
     void PlayFootstepClientRpc(int clipIndex, bool isRunning, bool isCrouching)
     {
         AudioClip[] clips = isCrouching ? crouchStepClips : (isRunning ? runStepClips : walkStepClips);
-        
+
         if (clips != null && clipIndex >= 0 && clipIndex < clips.Length && stepAudioSource != null)
         {
             float volume = stepVolumeMultiplier;
             if (isRunning) volume *= 1.2f;
             if (isCrouching) volume *= 0.6f;
-            
+
+            // Update the AudioSource volume for real-time changes
+            stepAudioSource.volume = volume;
             stepAudioSource.PlayOneShot(clips[clipIndex], volume);
         }
     }

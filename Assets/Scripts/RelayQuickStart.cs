@@ -21,6 +21,11 @@ public class RelayQuickstart : MonoBehaviour
             await AuthenticationService.Instance.SignInAnonymouslyAsync();
             Debug.Log("Signed in anonymously.");
         }
+
+#if UNITY_EDITOR
+        // If running in the editor, automatically start as host
+        StartHost();
+#endif
     }
 
     public async void StartHost()
