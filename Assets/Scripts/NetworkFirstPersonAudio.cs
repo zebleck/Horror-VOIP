@@ -311,7 +311,7 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
         // Stop footstep audio if not moving
         if (!isMoving && stepAudioSource != null && stepAudioSource.isPlaying)
         {
-            stepAudioSource.Stop();
+            StopFootstepsServerRpc();
         }
 
         // Reset timer when starting to move after being stopped
@@ -529,6 +529,21 @@ public class NetworkFirstPersonAudio : NetworkBehaviour
     void PlayFootstepServerRpc(int clipIndex, bool isRunning, bool isCrouching)
     {
         PlayFootstepClientRpc(clipIndex, isRunning, isCrouching);
+    }
+
+    [ServerRpc]
+    void StopFootstepsServerRpc()
+    {
+        StopFootstepsClientRpc();
+    }
+
+    [ClientRpc]
+    void StopFootstepsClientRpc()
+    {
+        if (stepAudioSource != null && stepAudioSource.isPlaying)
+        {
+            stepAudioSource.Stop();
+        }
     }
     
     [ClientRpc]
