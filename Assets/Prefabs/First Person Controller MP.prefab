@@ -230,7 +230,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 3569808569
+  GlobalObjectIdHash: 1203641279
   InScenePlacedSourceGlobalObjectIdHash: 0
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
@@ -734,6 +734,7 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 2182670966507354018}
   - {fileID: 3838287631998260496}
   m_Father: {fileID: 8222291466301924154}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -1079,6 +1080,7 @@ GameObject:
   - component: {fileID: 2182670966507354018}
   - component: {fileID: 7939775142406014832}
   - component: {fileID: 1345516613918133867}
+  - component: {fileID: 513700895379491094}
   m_Layer: 0
   m_Name: Spot Light (1)
   m_TagString: Untagged
@@ -1094,12 +1096,12 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6793265791511944484}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3838287631998260496}
+  m_Father: {fileID: 1409511738925641652}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!108 &7939775142406014832
 Light:
@@ -1185,6 +1187,21 @@ MonoBehaviour:
   m_LightCookieSize: {x: 1, y: 1}
   m_LightCookieOffset: {x: 0, y: 0}
   m_SoftShadowQuality: 0
+--- !u!114 &513700895379491094
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6793265791511944484}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0b2da89634091a944b0f22a1296492cc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  flashlightTransform: {fileID: 2182670966507354018}
+  syncRotation: 1
+  syncActiveState: 1
 --- !u!1 &6922798292734350349
 GameObject:
   m_ObjectHideFlags: 0
@@ -1640,8 +1657,7 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 2182670966507354018}
+  m_Children: []
   m_Father: {fileID: 1409511738925641652}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!20 &1913745161435960728
